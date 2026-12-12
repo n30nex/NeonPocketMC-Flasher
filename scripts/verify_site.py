@@ -390,11 +390,16 @@ def main() -> int:
     for contract in ('id="ulp-profile"', 'value="on"', 'value="conservative"', 'value="max"', 'value="off"', "`ulp ${config.ulpProfile}`", "`gps advert ${config.ulpLocationPolicy}`", "do not create a Wi-Fi access point", "external MPPT/charge controller"):
         require(contract in html + js, f"missing ULP setup contract: {contract}")
     require("validation-evidence" in js, "V4 evidence is not rendered")
-    require("flasher.js?v=20260921solar1" in html, "flasher JS cache bust is stale")
-    require("flasher.css?v=20260824boot1" in html, "flasher CSS cache bust is stale")
+    require("flasher.js?v=20261212sd1" in html, "flasher JS cache bust is stale")
+    require("flasher.css?v=20261212sd1" in html, "flasher CSS cache bust is stale")
     require("scene.js?v=20260824boot1" in html, "scene JS cache bust is stale")
     require(".hero-orbit, .sidecar-promo" not in css, "Aircraft Sidecar download must remain visible")
-    require("/assets/devices/${escapeHtml(device.id)}.svg" in js, "device cards must use hardware-specific SVGs")
+    marks = re.findall(r'(?:src|href)="(/assets/neonpocketmc-mark[^"]*)"', html)
+    require(marks and all(url.endswith("?v=20261212sd1") for url in marks),
+            "refresh all flasher logo URLs after the public asset route change")
+    for url in marks:
+        require((ROOT / url.split("?", 1)[0].lstrip("/")).is_file(), f"missing mark {url}")
+    require("/assets/devices/${escapeHtml(device.id)}.svg?v=20261212sd1" in js, "device cards must use hardware-specific SVGs")
     for device in catalog["devices"]:
         asset = ROOT / "assets" / "devices" / f"{device['id']}.svg"
         require(asset.is_file(), f"missing device silhouette: {asset.name}")
