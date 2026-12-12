@@ -160,17 +160,17 @@ def main() -> int:
 
     deskos = next(device for device in catalog["devices"] if device["id"] == "deskos-d1l")
     require((deskos["usb_vid"], deskos["usb_pid"]) == (0x1A86, 0x7523), "bad D1L USB identity")
-    require(deskos["tag"] == "v1.12.1", "wrong DeskOS release")
-    require(deskos["commit"] == "41a622c7f9ccb47dc941e1fbf60ba6057d748297", "wrong DeskOS commit")
+    require(deskos["tag"] == "v1.12.2", "wrong DeskOS release")
+    require(deskos["commit"] == "b2fbd10e699d46810170f1929861bca815eb6a32", "wrong DeskOS commit")
     deskos_profile = deskos["profiles"][0]
     require(deskos_profile["update"]["address"] == 0x20000, "DeskOS update must use 0x20000")
     require(deskos_profile["recovery"]["address"] == 0, "DeskOS clean image must use 0x0")
     require(deskos_profile["bridge"]["name"].endswith(".uf2"), "DeskOS bridge must be UF2")
     require(deskos_profile["update_boot"]["address"] == 0xf000, "DeskOS boot selection must use 0xf000")
     require(deskos_profile["update_boot"]["sha256"] == "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f", "wrong DeskOS boot selection")
-    require(deskos_profile["update"]["sha256"] == "584160d40c46f453904d44c2f5ad7057e3bc741470f68501c5d2e5c119dabc88", "wrong DeskOS app")
+    require(deskos_profile["update"]["sha256"] == "78afa6b91255e730c41825d1d510fe9cfdbda9e2a28abc79d05ae0bf293fe919", "wrong DeskOS app")
     require(len(deskos["downloads"]) == 4, "DeskOS needs candidate package, signed update, installation and stable-release links")
-    require(deskos["downloads"][-1]["url"].endswith("/releases/tag/v1.12.0"), "previous stable DeskOS must remain linked")
+    require(deskos["downloads"][-1]["url"].endswith("/releases/tag/v1.12.1"), "previous stable DeskOS must remain linked")
 
     for contract in (
         'crypto.subtle.digest("SHA-256"',
