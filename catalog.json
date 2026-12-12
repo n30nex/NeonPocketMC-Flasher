@@ -1581,16 +1581,17 @@
       "repository": "https://github.com/n30nex/DeskOS-MeshCore",
       "release": "https://github.com/n30nex/DeskOS-MeshCore/releases/tag/v1.12.1",
       "tag": "v1.12.1",
-      "commit": "307e0e6a1a982faa9724cbd20b24a2bf8734ef5a",
+      "commit": "41a622c7f9ccb47dc941e1fbf60ba6057d748297",
       "profiles": [
         {
           "id": "deskos-full-feature",
           "name": "DeskOS 1.12.1 Stable Release",
-          "summary": "Corrected SD preparation, offline first setup and clearer card diagnostics. Large presentation previews for channels and DMs remain optional.",
+          "summary": "Corrected SD preparation, visible setup controls and optional built-in Canada maps. Preserves custom card settings.",
           "transport": "USB + BLE or Wi-Fi",
           "features": [
             "stable release",
             "offline setup",
+            "built-in Canada maps",
             "verified map provider",
             "large presentation previews",
             "startup SD fix",
@@ -1619,21 +1620,21 @@
           ],
           "update": {
             "name": "MeshCore-DeskOS-D1L-1.12.1-UPDATE-existing-deskos-at-0x20000.bin",
-            "size": 2341200,
-            "sha256": "3bc51fc1518824728c6c597f831b61920011c481236b7b5c842c51c808b9efa8",
+            "size": 2341792,
+            "sha256": "584160d40c46f453904d44c2f5ad7057e3bc741470f68501c5d2e5c119dabc88",
             "url": "https://github.com/n30nex/DeskOS-MeshCore/releases/download/v1.12.1/MeshCore-DeskOS-D1L-1.12.1-UPDATE-existing-deskos-at-0x20000.bin",
             "address": 131072,
-            "md5": "51bf20ae9bbc813095ce9780b7de466e",
-            "local_url": "/firmware/3bc51fc1518824728c6c597f831b61920011c481236b7b5c842c51c808b9efa8/MeshCore-DeskOS-D1L-1.12.1-UPDATE-existing-deskos-at-0x20000.bin"
+            "md5": "73a5db4c92bede16a60de0105f4c051e",
+            "local_url": "/firmware/584160d40c46f453904d44c2f5ad7057e3bc741470f68501c5d2e5c119dabc88/MeshCore-DeskOS-D1L-1.12.1-UPDATE-existing-deskos-at-0x20000.bin"
           },
           "recovery": {
             "name": "MeshCore-DeskOS-D1L-1.12.1-FRESH-CLEAN-full-8mb-at-0x0.bin",
             "size": 8388608,
-            "sha256": "6ae69d193b0405a8524974620d37f03901be1f0e408d493aa8cc5298076c2029",
+            "sha256": "d59826fe711cd19c4c648fe5114bc2cc1bec2810402744bb07a887791cbcfabe",
             "url": "https://github.com/n30nex/DeskOS-MeshCore/releases/download/v1.12.1/MeshCore-DeskOS-D1L-1.12.1-FRESH-CLEAN-full-8mb-at-0x0.bin",
             "address": 0,
-            "md5": "19b53af46f5c4b8070a9820f0850b951",
-            "local_url": "/firmware/6ae69d193b0405a8524974620d37f03901be1f0e408d493aa8cc5298076c2029/MeshCore-DeskOS-D1L-1.12.1-FRESH-CLEAN-full-8mb-at-0x0.bin"
+            "md5": "61c1f13315f109cd232607b34cc4e9b8",
+            "local_url": "/firmware/d59826fe711cd19c4c648fe5114bc2cc1bec2810402744bb07a887791cbcfabe/MeshCore-DeskOS-D1L-1.12.1-FRESH-CLEAN-full-8mb-at-0x0.bin"
           },
           "bridge": {
             "name": "MeshCore-DeskOS-D1L-1.12.1-RP2040-UPDATE-OR-FRESH.uf2",

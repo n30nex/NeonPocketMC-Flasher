@@ -533,7 +533,7 @@ function updateDeskOsCompletion({ bridgeReady = false, sdReady = false, retained
     action.textContent = "Recheck storage";
   } else if (mapsPending) {
     $("#deskos-install-title").textContent = "SD ready, checking offline maps";
-    $("#deskos-install-copy").textContent = "Wait a few seconds and verify again. If the check still fails, check deskos/map/offline-provider.json with the SD preparation tool.";
+    $("#deskos-install-copy").textContent = "Wait a few seconds and verify again. If the D1L cannot read the provider, choose Use built-in Canada maps on step 5 or check deskos/map/offline-provider.json.";
     action.textContent = "Recheck offline maps";
   } else if (retainedIssue) {
     $("#deskos-install-title").textContent = "Firmware ready; storage needs attention";
@@ -1859,7 +1859,7 @@ async function verifyDeskOsStorage(kind) {
     if (kind === "sd") {
       if (!result.sdReady) {
         if (result.manifestIssue) throw new Error("Back up the card and check the DeskOS manifests with the latest preparation tool. Keep .bad copies and do not reformat.");
-        if (result.mapsPending) throw new Error("The card is mounted. Check the offline provider on the D1L and verify again.");
+        if (result.mapsPending) throw new Error("The card is mounted. Check the provider or choose built-in Canada maps on the D1L, then verify again.");
         if (result.retainedIssue) {
           throw new Error("DeskOS reports an unresolved history-storage problem. Check Storage on the D1L and verify again after it recovers.");
         }
