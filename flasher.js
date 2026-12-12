@@ -495,14 +495,18 @@ function deskOsStorageReadiness(storage) {
     && sd?.rp2040_protocol_supported === true;
   const retainedIssue = storage?.retained_sd?.degraded === true
     || storage?.retained_sd?.backup_degraded === true;
-  const sdReady = bridgeReady && sd?.presence_stale !== true
+  const manifestIssue = bridgeReady && sd?.state === "deskos_manifest_invalid";
+  const cardReady = bridgeReady && !manifestIssue && sd?.presence_stale !== true
     && sd?.present === true && sd?.mounted === true && sd?.data_root_ready === true
     && sd?.file_ops === true && sd?.filesystem === "fat32" && storage?.data_enabled === true
     && storage?.retained_sd?.degraded === false && storage?.retained_sd?.backup_degraded === false;
-  return { bridgeReady, sdReady, retainedIssue, needsFat32: sd?.needs_fat32 === true };
+  const mapsPending = cardReady && state.install === "recovery"
+    && (storage.map_tile_cache_ready !== true || storage.map_provider_ready !== true);
+  return { bridgeReady, sdReady: cardReady && !mapsPending, retainedIssue, manifestIssue, mapsPending,
+    needsFat32: sd?.needs_fat32 === true };
 }
 
-function updateDeskOsCompletion({ bridgeReady = false, sdReady = false, retainedIssue = false } = {}) {
+function updateDeskOsCompletion({ bridgeReady = false, sdReady = false, retainedIssue = false, manifestIssue, mapsPending } = {}) {
   const firmwareReady = deskOsFirmwareVerified();
   const completeCount = Number(firmwareReady) + Number(bridgeReady) + Number(sdReady);
   const cleanInstall = state.install === "recovery";
@@ -523,6 +527,14 @@ function updateDeskOsCompletion({ bridgeReady = false, sdReady = false, retained
     $("#deskos-install-title").textContent = "Verify the installed DeskOS firmware";
     $("#deskos-install-copy").textContent = "Connect the ESP32 USB side and verify the release before finishing setup.";
     action.textContent = "Verify ESP32 firmware";
+  } else if (manifestIssue) {
+    $("#deskos-install-title").textContent = "Check the DeskOS files on the card";
+    $("#deskos-install-copy").textContent = "Back up the card and use the latest SD preparation tool. Keep any .bad files. The card does not need formatting for this error.";
+    action.textContent = "Recheck storage";
+  } else if (mapsPending) {
+    $("#deskos-install-title").textContent = "SD ready, checking offline maps";
+    $("#deskos-install-copy").textContent = "Wait a few seconds and verify again. If the D1L cannot read the provider, choose Use built-in Canada maps on step 5 or check deskos/map/offline-provider.json.";
+    action.textContent = "Recheck offline maps";
   } else if (retainedIssue) {
     $("#deskos-install-title").textContent = "Firmware ready; storage needs attention";
     $("#deskos-install-copy").textContent = "DeskOS reported a problem saving history. Keep the card inserted, check Storage on the D1L, and verify again after it recovers.";
@@ -551,7 +563,8 @@ function updateDeskOsCompletion({ bridgeReady = false, sdReady = false, retained
 }
 
 function reflectDeskOsStorage(storage) {
-  const { bridgeReady, sdReady, needsFat32, retainedIssue } = deskOsStorageReadiness(storage);
+  const readiness = deskOsStorageReadiness(storage);
+  const { bridgeReady, sdReady, needsFat32, retainedIssue, manifestIssue, mapsPending } = readiness;
   setDeskOsSetupState(
     "#deskos-bridge-state",
     bridgeReady ? "Bridge ready" : "Needs verification",
@@ -559,7 +572,12 @@ function reflectDeskOsStorage(storage) {
   );
   let sdText = "Needs setup";
   let sdKind = "pending";
-  if (needsFat32) {
+  if (manifestIssue) {
+    sdText = "Check DeskOS files";
+    sdKind = "error";
+  } else if (mapsPending) {
+    sdText = "Check offline maps";
+  } else if (needsFat32) {
     sdText = "FAT32 required";
     sdKind = "error";
   } else if (retainedIssue) {
@@ -570,8 +588,8 @@ function reflectDeskOsStorage(storage) {
     sdKind = "ready";
   }
   setDeskOsSetupState("#deskos-sd-state", sdText, sdKind);
-  updateDeskOsCompletion({ bridgeReady, sdReady, retainedIssue });
-  return { bridgeReady, sdReady, needsFat32, retainedIssue };
+  updateDeskOsCompletion(readiness);
+  return readiness;
 }
 
 async function disconnectDeskOsConsole() {
@@ -1076,7 +1094,7 @@ async function verifyDeskOsIdentity(port) {
     deskosLog(`PASS: exact build ${version.build_commit}`);
     deskosLog(`PASS: board and interface ready`);
     deskosLog("PASS: radio and identity ready");
-    deskosLog(storage.data_enabled ? "PASS: SD storage ready" : "PASS: DeskOS is healthy without SD-backed storage");
+    deskosLog(setup.sdReady ? "PASS: SD storage ready" : "Firmware verified. Check the storage status below.");
   } catch (error) {
     if (cli) {
       try { await cli.disconnect(); } catch (_disconnectError) {}
@@ -1651,19 +1669,22 @@ async function fetchDeskOsSdBundle() {
   if (!response.ok) throw new Error(`SD setup package returned HTTP ${response.status}.`);
   const bundle = await response.json();
   const safePath = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
-  if (bundle.schema !== 1 || bundle.device !== "deskos-d1l"
+  if (bundle.schema !== 1 || bundle.payload_revision !== 2 || bundle.device !== "deskos-d1l"
       || !Array.isArray(bundle.directories) || !Array.isArray(bundle.files)
-      || bundle.directories.length > 32 || bundle.files.length > 16) {
+      || bundle.directories.length !== 9 || bundle.files.length !== 5
+      || new Set(bundle.directories).size !== 9
+      || new Set(bundle.files.map(file => file.target)).size !== 5) {
     throw new Error("The SD setup package is malformed.");
   }
   for (const path of bundle.directories) {
-    if (!safePath.test(path) || !path.startsWith("deskos/")) {
+    if (!safePath.test(path) || !path.startsWith("deskos/") || path.split("/").some(part => part === "." || part === "..")) {
       throw new Error("The SD setup package contains an unsafe directory.");
     }
   }
   for (const file of bundle.files) {
     if (!safePath.test(file.target) || !file.target.startsWith("deskos/")
-        || !String(file.url).startsWith("/assets/deskos-sd/")
+        || file.target.split("/").some(part => part === "." || part === "..")
+        || file.url !== "/assets/deskos-sd/" + file.target
         || !/^[0-9a-f]{64}$/.test(file.sha256)
         || !Number.isInteger(file.size) || file.size < 1 || file.size > 65536) {
       throw new Error("The SD setup package contains an unsafe file.");
@@ -1700,22 +1721,38 @@ async function existingFileHandle(directory, name) {
   }
 }
 
+async function checkDeskOsSdFile(root, file) {
+  const parts = file.target.split("/");
+  const name = parts.pop();
+  let directory;
+  try {
+    directory = await directoryForPath(root, parts);
+  } catch (error) {
+    if (error.name === "NotFoundError") return false;
+    throw error;
+  }
+  const handle = await existingFileHandle(directory, name);
+  if (!handle) return false;
+  const existing = await handle.getFile();
+  const hash = existing.size <= 65536 ? await sha256(new Uint8Array(await existing.arrayBuffer())) : "";
+  if (existing.size === file.size && hash === file.sha256) return true;
+  // The desktop preparer and D1L previously wrote these same provider settings
+  // with sorted or compact keys. Leave both verified copies in place.
+  if (file.target === "deskos/map/offline-provider.json" && [
+    "b0e91e933da8b6e0de50d33b1608167a1143005562080ffe36a87ce20c006b49",
+    "084da9cf05d120cf99c347f08bbb15371226269fed23b8da51ebda95d4749f03",
+  ].includes(hash)) return true;
+  throw new Error(`Refusing to replace a different existing file: ${file.target}. Back it up outside the card and check it before retrying.`);
+}
+
 async function writeDeskOsSdFile(root, file, bytes) {
+  if (await checkDeskOsSdFile(root, file)) return "already correct";
   const parts = file.target.split("/");
   const name = parts.pop();
   const directory = await directoryForPath(root, parts, true);
-  let handle = await existingFileHandle(directory, name);
-  if (handle) {
-    const existing = new Uint8Array(await (await handle.getFile()).arrayBuffer());
-    if (existing.byteLength !== bytes.byteLength || await sha256(existing) !== file.sha256) {
-      throw new Error(`Refusing to replace a different existing file: ${file.target}`);
-    }
-    return "already correct";
-  }
-
   let created = false;
   try {
-    handle = await directory.getFileHandle(name, { create: true });
+    const handle = await directory.getFileHandle(name, { create: true });
     created = true;
     const writable = await handle.createWritable();
     await writable.write(bytes);
@@ -1744,6 +1781,7 @@ async function prepareDeskOsSdCard() {
     }
     // Keep this picker before downloads so the browser sees the button gesture.
     const root = await window.showDirectoryPicker({ mode: "readwrite", id: "deskos-sd-card" });
+    state.deskosSdPrepared = false;
     try {
       await root.getFileHandle("INFO_UF2.TXT");
       throw new Error("That is the RP2040 bootloader drive, not the microSD card.");
@@ -1753,12 +1791,16 @@ async function prepareDeskOsSdCard() {
 
     const bundle = await fetchDeskOsSdBundle();
     deskosLog(`SD setup package revision ${bundle.payload_revision} accepted.`);
+    const payloads = [];
+    for (const file of bundle.files) {
+      await checkDeskOsSdFile(root, file);
+      payloads.push(await fetchDeskOsSdFile(file));
+    }
     for (const path of bundle.directories) {
       await directoryForPath(root, path.split("/"), true);
     }
-    for (const file of bundle.files) {
-      const bytes = await fetchDeskOsSdFile(file);
-      const result = await writeDeskOsSdFile(root, file, bytes);
+    for (const [index, file] of bundle.files.entries()) {
+      const result = await writeDeskOsSdFile(root, file, payloads[index]);
       deskosLog(`PASS: ${file.target} — ${result}`);
     }
     deskosLog("PASS: DeskOS folders and files read back correctly. No existing file was replaced.");
@@ -1816,6 +1858,8 @@ async function verifyDeskOsStorage(kind) {
     deskosLog("PASS: DeskOS reports the RP2040 bridge protocol ready.");
     if (kind === "sd") {
       if (!result.sdReady) {
+        if (result.manifestIssue) throw new Error("Back up the card and check the DeskOS manifests with the latest preparation tool. Keep .bad copies and do not reformat.");
+        if (result.mapsPending) throw new Error("The card is mounted. Check the provider or choose built-in Canada maps on the D1L, then verify again.");
         if (result.retainedIssue) {
           throw new Error("DeskOS reports an unresolved history-storage problem. Check Storage on the D1L and verify again after it recovers.");
         }
@@ -1849,8 +1893,8 @@ async function runRequiredDeskOsAction() {
     return;
   }
   const storage = state.deskosVerified?.storage;
-  const { bridgeReady, sdReady, retainedIssue } = deskOsStorageReadiness(storage);
-  if (retainedIssue) {
+  const { bridgeReady, sdReady, retainedIssue, mapsPending, manifestIssue } = deskOsStorageReadiness(storage);
+  if (retainedIssue || mapsPending || manifestIssue) {
     await verifyDeskOsStorage("sd");
   } else if (!bridgeReady) {
     if (state.deskosBridgeSent) await verifyDeskOsStorage("bridge");

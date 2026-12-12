@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "device": "deskos-d1l",
-  "payload_revision": 1,
+  "payload_revision": 2,
   "directories": [
     "deskos/stores/messages/public",
     "deskos/stores/messages/dm",
@@ -29,8 +29,8 @@
     {
       "target": "deskos/map/manifest.json",
       "url": "/assets/deskos-sd/deskos/map/manifest.json",
-      "size": 233,
-      "sha256": "e58f506e316ad1946ee785645e3e3753a4696c56fe97a7c0e6d02c7e82f11640"
+      "size": 203,
+      "sha256": "2f40707477529212fe9076baccb539f1545ba609aa4f3daf69ec4baf8b26cd47"
     },
     {
       "target": "deskos/map/tiles/README.txt",

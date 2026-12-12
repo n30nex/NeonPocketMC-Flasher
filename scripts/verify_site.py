@@ -76,6 +76,7 @@ def main() -> int:
     )
     require(sd_bundle.get("schema") == 1, "bad DeskOS SD bundle schema")
     require(sd_bundle.get("device") == "deskos-d1l", "bad DeskOS SD device")
+    require(sd_bundle.get("payload_revision") == 2, "outdated DeskOS SD files")
     require(len(sd_bundle.get("directories", [])) == 9, "bad DeskOS SD directory count")
     require(len(sd_bundle.get("files", [])) == 5, "bad DeskOS SD file count")
     targets = set()
@@ -93,6 +94,14 @@ def main() -> int:
             f"SD source SHA-256 mismatch: {target}",
         )
 
+    cache = (ROOT / "assets/deskos-sd/deskos/map/manifest.json").read_bytes()
+    require(len(cache) <= 512 and all(token in cache for token in (
+        b'"schema":2', b'"kind":"map_cache"',
+        b'"tile_template":"map/tiles/openstreetmap/z{z}/x{x}/y{y}.png"',
+    )), "the deployed RP2040 bridge cannot open this map cache")
+    provider = json.loads((ROOT / "assets/deskos-sd/deskos/map/offline-provider.json").read_bytes())
+    require(provider["source_id"] == "nrcan-cbmt" and provider["offline_storage_permitted"] is True,
+            "missing authorized offline provider")
     artifacts = []
     for device in catalog["devices"]:
         require(device["flash_method"] in ("esp32", "uf2"), f"bad flash method: {device['id']}")
@@ -151,17 +160,17 @@ def main() -> int:
 
     deskos = next(device for device in catalog["devices"] if device["id"] == "deskos-d1l")
     require((deskos["usb_vid"], deskos["usb_pid"]) == (0x1A86, 0x7523), "bad D1L USB identity")
-    require(deskos["tag"] == "v1.12.0", "wrong DeskOS release")
-    require(deskos["commit"] == "f3e9de2ed41f91330f96a8c7ca7fee98f2f57ff7", "wrong DeskOS commit")
+    require(deskos["tag"] == "v1.12.1", "wrong DeskOS release")
+    require(deskos["commit"] == "41a622c7f9ccb47dc941e1fbf60ba6057d748297", "wrong DeskOS commit")
     deskos_profile = deskos["profiles"][0]
     require(deskos_profile["update"]["address"] == 0x20000, "DeskOS update must use 0x20000")
     require(deskos_profile["recovery"]["address"] == 0, "DeskOS clean image must use 0x0")
     require(deskos_profile["bridge"]["name"].endswith(".uf2"), "DeskOS bridge must be UF2")
     require(deskos_profile["update_boot"]["address"] == 0xf000, "DeskOS boot selection must use 0xf000")
     require(deskos_profile["update_boot"]["sha256"] == "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f", "wrong DeskOS boot selection")
-    require(deskos_profile["update"]["sha256"] == "ed59bfc2c75dc28194e7fb2ba74f078dc1f9b5e9e1f0758226d38969990f3e93", "wrong DeskOS app")
+    require(deskos_profile["update"]["sha256"] == "584160d40c46f453904d44c2f5ad7057e3bc741470f68501c5d2e5c119dabc88", "wrong DeskOS app")
     require(len(deskos["downloads"]) == 4, "DeskOS needs candidate package, signed update, installation and stable-release links")
-    require(deskos["downloads"][-1]["url"].endswith("/releases/tag/v1.11.0"), "previous stable DeskOS must remain linked")
+    require(deskos["downloads"][-1]["url"].endswith("/releases/tag/v1.12.0"), "previous stable DeskOS must remain linked")
 
     for contract in (
         'crypto.subtle.digest("SHA-256"',

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { createHash } = require('node:crypto');
 
 const source = fs.readFileSync(path.join(__dirname, '../flasher.js'), 'utf8');
 function between(start, end) {
@@ -24,6 +25,7 @@ const context = vm.createContext({
 vm.runInContext(between('class CliSession', 'async function connectConsole'), context);
 vm.runInContext(between('function setDeskOsSetupState', 'async function disconnectDeskOsConsole'), context);
 vm.runInContext(between('function parseCliJson', 'async function verifyBoot'), context);
+vm.runInContext(between('async function fetchDeskOsSdBundle', 'async function verifyDeskOsStorage'), context);
 vm.runInContext(between('function portMatchesDevice', 'function usbFilters'), context);
 const CliSession = vm.runInContext('CliSession', context);
 function session(jsonReplies = true) {
@@ -41,6 +43,36 @@ const storage = { schema: 1, ok: true, cmd: 'storage status', build_commit: stat
     data_root_ready: true, file_ops: true, filesystem: 'fat32', status_stale: false, presence_stale: false } };
 
 (async () => {
+  const sdRoot = path.join(__dirname, '..', 'assets', 'deskos-sd');
+  const bundle = JSON.parse(fs.readFileSync(path.join(sdRoot, 'bundle.json'), 'utf8'));
+  const provider = bundle.files.find(file => file.target.endsWith('/offline-provider.json'));
+  const bytes = fs.readFileSync(path.join(sdRoot, provider.target));
+  const config = JSON.parse(bytes);
+  const sorted = Buffer.from(JSON.stringify(config, Object.keys(config).sort(), 2) + '\n');
+  const compact = Buffer.from(JSON.stringify(config) + '\n');
+  context.sha256 = async data => createHash('sha256').update(data).digest('hex');
+  let mutations = 0, cardData = bytes;
+  const dir = {
+    async getDirectoryHandle(name, {create}) { mutations += Number(create); return this; },
+    async getFileHandle(name) {
+      if (name !== 'offline-provider.json') throw Object.assign(new Error(), {name:'NotFoundError'});
+      return {getFile: async () => ({size: cardData.length, arrayBuffer: async () => cardData})};
+    },
+  };
+  for (cardData of [bytes, sorted, compact]) {
+    assert.equal(await context.writeDeskOsSdFile(dir, provider, bytes), 'already correct');
+  }
+  cardData = Buffer.from('{"custom":true}');
+  await assert.rejects(context.writeDeskOsSdFile(dir, provider, bytes), /Refusing to replace/);
+  context.window = {showDirectoryPicker: async () => dir};
+  context.fetch = async url => ({
+    ok: true, json: async () => bundle,
+    arrayBuffer: async () => fs.readFileSync(path.join(__dirname, '..', url)),
+  });
+  await context.prepareDeskOsSdCard();
+  assert.equal(mutations, 0, 'existing provider conflicts must stop before even creating folders');
+  assert.ok(logs.some(line => line.includes('Refusing to replace') && line.includes('offline-provider.json')));
+  logs.length = 0;
   const cli = session();
   const waiting = cli.command('version');
   const request = cli.waiter;
@@ -108,6 +140,17 @@ const storage = { schema: 1, ok: true, cmd: 'storage status', build_commit: stat
   assert.equal(context.deskOsStorageReadiness({ ...storage, sd: { ...storage.sd, status_stale: true } }).sdReady, false);
   assert.equal(context.deskOsStorageReadiness({ ...storage, ok: false }).bridgeReady, false);
   state.install = 'recovery';
+  const clean = { ...storage, map_tile_cache_ready: true, map_provider_ready: true };
+  for (const pending of [storage, { ...clean, map_provider_ready: false }, { ...clean, map_tile_cache_ready: false }]) {
+    assert.equal(context.reflectDeskOsStorage(pending).sdReady, false);
+    assert.equal(elements.get('#deskos-success-mark').textContent, '!');
+    assert.equal(elements.get('#deskos-required-action').textContent, 'Recheck offline maps');
+  }
+  const invalid = { ...clean, sd: { ...clean.sd, state: 'deskos_manifest_invalid', data_root_ready: false } };
+  assert.equal(context.reflectDeskOsStorage(invalid).sdReady, false);
+  assert.equal(elements.get('#deskos-sd-state').textContent, 'Check DeskOS files');
+  assert.equal(context.reflectDeskOsStorage(clean).sdReady, true);
+  assert.equal(elements.get('#deskos-success-mark').textContent, '✓');
   context.updateDeskOsCompletion({ bridgeReady: true, sdReady: false });
   assert.equal(elements.get('#deskos-success-mark').textContent, '!');
   state.install = 'update';
